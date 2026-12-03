@@ -89,6 +89,10 @@ def hook_OpenSSL(finder, module):
     """OpenSSL needs the cryptography package."""
     finder.import_package_later("cryptography")
 
+def hook_cryptography_hazmat_bindings__rust(finder, module):
+    """Include _cffi_backend, which the compiled _rust module imports."""
+    finder.import_hook("_cffi_backend")
+
 def hook_certifi(finder, module):
     import certifi
     finder.add_libfile("cacert.pem", certifi.where())
