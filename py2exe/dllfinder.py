@@ -21,6 +21,7 @@ from . import hooks
 
 WINDOWSCRTPATTERN = "api-ms-win-*.dll"
 VCRUNTIMEPATTERN = "vcruntime*.dll"
+ABI3T_DLLS = ("python3t.dll", "python3t_d.dll")
 
 ################################
 # XXX Move these into _wapi???
@@ -34,6 +35,8 @@ sysdir = _buf.value.lower()
 
 _wapi.GetModuleFileNameW(sys.dllhandle, _buf, len(_buf))
 pydll = _buf.value.lower()
+
+abi3t_compat_dir = os.path.join(os.path.dirname(pydll), "abi3t-compat")
 
 def SearchPath(imagename, path=None):
     pfile = _wapi.c_wchar_p()
@@ -195,6 +198,11 @@ class DllFinder:
         """Find an image (exe or dll) on the PATH."""
         if imagename.lower() in self._loaded_dlls:
             return self._loaded_dlls[imagename.lower()]
+        # Take python3t dlls from abi3t-compat next to the python dll.
+        if imagename.lower() in ABI3T_DLLS:
+            compat_dll = os.path.join(abi3t_compat_dir, imagename)
+            if os.path.isfile(compat_dll):
+                return compat_dll
         # SxS files (like msvcr90.dll or msvcr100.dll) are only found in
         # the SxS directory when the PATH is NULL.
         if path is not None:
