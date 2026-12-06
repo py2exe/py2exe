@@ -18,13 +18,6 @@ removed in the next major release.
 See https://github.com/py2exe/py2exe/discussions/246 for further information.
 """
 
-DEPRECATION_MESSAGE_ZIPFILE_NONE = """
-Setting `zipfile=None` (attaching the library archive to the executable itself)
-is deprecated and will be removed in the next major release.
-
-See https://github.com/py2exe/py2exe/discussions/246 for further information.
-"""
-
 import logging
 import sys
 import warnings
@@ -200,9 +193,6 @@ def freeze(console=[], windows=[], service=[], data_files=None, zipfile="library
 
     if options.get("bundle_files", 3) <= 2:
         warnings.warn(DEPRECATION_MESSAGE_BUNDLE_FILES, DeprecationWarning, stacklevel=2)
-
-    if zipfile is None:
-        warnings.warn(DEPRECATION_MESSAGE_ZIPFILE_NONE, DeprecationWarning, stacklevel=2)
 
     runtime_options = Namespace(
                         compress = options.get("compressed", 0),
