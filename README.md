@@ -13,9 +13,16 @@ Changes
 
 The detailed changelog is published on [GitHub](https://github.com/py2exe/py2exe/releases/).
 
+Version 0.14.3.0:
+- Add support for Python 3.15
+- Deprecation notice for `zipfile=None` is removed as agreed in [#248](https://github.com/py2exe/py2exe/discussions/246#discussioncomment-17706354)
+- dllfinder: collect `python3t.dll` from abi3t-compat if available
+- Add hook and functional test for `cryptography`
+- Fix hook for `tkinter`
+
 Version 0.14.2.0:
 - Reintroduce Windows Service freezing in `freeze` with the `service=` argument
-- Deprecate `bundle_files<3` and `zipfile=None`. Both these options  will be removed
+- Deprecate `bundle_files<3` and `zipfile=None`. Both these options will be removed
   in the next major release. See discussion [#246](https://github.com/py2exe/py2exe/discussions/246)
   for further details.
 - (Officially) deprecate target `ctypes_comdll`. This target will be removed
