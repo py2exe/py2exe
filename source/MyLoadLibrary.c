@@ -1,4 +1,12 @@
 #include <Python.h>
+#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0602
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
+#if !defined(NTDDI_VERSION) || NTDDI_VERSION < 0x06020000
+#undef NTDDI_VERSION
+#define NTDDI_VERSION 0x06020000
+#endif
 #include <windows.h>
 
 #include "MemoryModule.h"
@@ -139,6 +147,18 @@ PyObject *CallFindproc(PyObject *findproc, LPCSTR filename)
 	return res;
 }
 
+/*
+ * Load a DLL using default/user search directories (including AddDllDirectory
+ * and os.add_dll_directory paths), falling back to LoadLibraryA for PATH lookups.
+ */
+static HMODULE _LoadSystemLibrary(LPCSTR filename)
+{
+	HMODULE result = LoadLibraryExA(filename, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+	if (!result)
+		result = LoadLibraryA(filename);
+	return result;
+}
+
 static HCUSTOMMODULE _LoadLibrary(LPCSTR filename, void *userdata)
 {
 	HCUSTOMMODULE result;
@@ -184,9 +204,9 @@ static HCUSTOMMODULE _LoadLibrary(LPCSTR filename, void *userdata)
 		}
 	}
 	SetLastError(0);
-	result = (HCUSTOMMODULE)LoadLibraryA(filename);
+	result = (HCUSTOMMODULE)_LoadSystemLibrary(filename);
 	POP();
-	dprintf("LoadLibraryA(%s) -> %p\n\n", filename, result);
+	dprintf("_LoadSystemLibrary(%s) -> %p\n\n", filename, result);
 	return result;
 }
 
@@ -222,7 +242,7 @@ HMODULE MyLoadLibrary(LPCSTR name, void *bytes, size_t size, void *userdata)
 			return lib->module;
 		}
 	}
-	return LoadLibraryA(name);
+	return _LoadSystemLibrary(name);
 }
 
 BOOL MyFreeLibrary(HMODULE module)

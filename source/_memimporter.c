@@ -1,7 +1,8 @@
-// Need to define these to be able to use SetDllDirectory.
+// Need to define these to be able to use AddDllDirectory / RemoveDllDirectory.
 #undef _WIN32_WINNT
-#define _WIN32_WINNT 0x0502
-#define NTDDI_VERSION 0x05020000
+#define _WIN32_WINNT 0x0602
+#undef NTDDI_VERSION
+#define NTDDI_VERSION 0x06020000
 #include <Python.h>
 #include <windows.h>
 
@@ -155,7 +156,7 @@ import_module(PyObject *self, PyObject *args)
 	PyObject *findproc;
 	PyObject *spec;
 	#ifndef STANDALONE
-	BOOL res;
+	DLL_DIRECTORY_COOKIE dll_cookie;
 	#endif
 
 	int imp_res = -1;
@@ -183,36 +184,22 @@ import_module(PyObject *self, PyObject *args)
 	 * exe/dll directory.
 	 *
 	 * The COM dll server is in some directory, but the client exe is
-	 * somewhere else.  So, the dll server directory is NOT on th default
+	 * somewhere else.  So, the dll server directory is NOT on the default
 	 * dll search path.
 	 *
-	 * We use SetDllDirectory(dirname) to add the dll server directory to
-	 * the search path. Which works fine.  However, SetDllDirectory(NULL)
-	 * restores the DEFAULT dll search path; so it may remove directories
-	 * the the client has installed.  Do we have to call GetDllDirectory()
-	 * and save the result to be able to restore the path afterwards
-	 * again?
-	 *
-	 * Best would probably be to use AddDllDirectory / RemoveDllDirectory
-	 * but these are not even available by default on windows7...
-	 *
-	 * Are there other ways to allow loading of these dlls?  Application manifests?
-	 *
-	 * What about this activation context stuff?
-	 *
-	 * Note: py2exe 0.6 doesn't have this problem since it packs the
-	 * sqlite3.dll into the zip-archve when bundle_files == 1, but we want
-	 * to avoid that since it fails for other dlls (libiomp5.dll from
-	 * numpy is such an example).
+	 * We use AddDllDirectory / RemoveDllDirectory to temporarily add
+	 * dirname to the user DLL search path (used by LoadLibraryExA with
+	 * LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) without clobbering any directory
+	 * previously configured via SetDllDirectory or os.add_dll_directory.
 	 */
 	#ifndef STANDALONE
-	res = SetDllDirectoryW(dirname); // Add a directory to the search path
+	dll_cookie = AddDllDirectory(dirname); // Add a directory to the search path
 	#endif
 
 	hmem = MyLoadLibrary(pathname, NULL, 0, findproc);
 	#ifndef STANDALONE
-	if (res)
-		SetDllDirectory(NULL); // restore the default dll directory search path
+	if (dll_cookie)
+		RemoveDllDirectory(dll_cookie); // remove the directory from the search path
 	#endif
 	_My_DeactivateActCtx(cookie);
 
