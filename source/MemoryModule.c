@@ -30,6 +30,14 @@
  * These portions are Copyright (C) 2013 Thomas Heller.
  */
 
+#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0602
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
+#if !defined(NTDDI_VERSION) || NTDDI_VERSION < 0x06020000
+#undef NTDDI_VERSION
+#define NTDDI_VERSION 0x06020000
+#endif
 #include <windows.h>
 #include <winnt.h>
 #include <stddef.h>
@@ -523,7 +531,10 @@ HCUSTOMMODULE MemoryDefaultLoadLibrary(LPCSTR filename, void *userdata)
 {
     HMODULE result;
     UNREFERENCED_PARAMETER(userdata);
-    result = LoadLibraryA(filename);
+    result = LoadLibraryExA(filename, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (result == NULL) {
+        result = LoadLibraryA(filename);
+    }
     if (result == NULL) {
         return NULL;
     }
