@@ -58,7 +58,7 @@ jobs:
   build:
     needs: matrix
     name: Build
-    runs-on: windows-2022
+    runs-on: ${{ matrix.cfg.runs-on }}
     strategy:
       matrix:
         cfg: ${{ fromJson(needs.matrix.outputs.matrix) }}
@@ -108,8 +108,9 @@ jobs:
   test:
     needs: [matrix, build]
     name: Test
-    runs-on: windows-2022
+    runs-on: ${{ matrix.cfg.runs-on }}
     strategy:
+      fail-fast: false
       matrix:
         cfg: ${{ fromJson(needs.matrix.outputs.matrix) }}
     steps:
@@ -174,3 +175,13 @@ jobs:
           cd tests
           cd service
           .\service_test.ps1
+
+      - name: Test (editable install)
+        run: |
+          pip uninstall py2exe -y
+          python -m pip install -U setuptools wheel
+          python -m pip install -e . --no-build-isolation
+          python -c "import py2exe"
+          cd tests\functional\sqlite_test
+          python freeze.py
+          .\dist\sqlite_test.exe
