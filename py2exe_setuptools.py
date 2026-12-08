@@ -47,50 +47,21 @@ class BuildInterpreters(build_ext):
     description = "build special python interpreter stubs"
 
     def finalize_options(self):
-        super().finalize_options()
+        orig_ext_modules = self.distribution.ext_modules
+        try:
+            self.distribution.ext_modules = self.distribution.interpreters
+            super().finalize_options()
+        finally:
+            self.distribution.ext_modules = orig_ext_modules
         self.interpreters = self.distribution.interpreters
-        self.extensions = [Extension("unused", ["unused.c"])] # dummy extension needed to have a compiler
 
     def run(self):
-        # Copied from build_ext.run() except that we use
-        # self.interpreters instead of self.extensions and
-        # self.build_interpreters() instead of self.build_extensions()
-
+        # Delegate compiler setup, build_extensions() -> build_interpreters(),
+        # and copy_extensions_to_source() (for editable/inplace builds) to build_ext.
         if not self.interpreters:
             return
 
         super().run()
-
-        # If we are cross-compiling, init the compiler now (if we are not
-        # cross-compiling, init would not hurt, but people may rely on
-        # late initialization of compiler even if they shouldn't...)
-        if os.name == 'nt' and self.plat_name != get_platform():
-            self.compiler.initialize(self.plat_name)
-
-        # And make sure that any compile/link-related options (which might
-        # come from the command-line or from the setup script) are set in
-        # that CCompiler object -- that way, they automatically apply to
-        # all compiling and linking done here.
-        if self.include_dirs is not None:
-            self.compiler.set_include_dirs(self.include_dirs)
-        if self.define is not None:
-            # 'define' option is a list of (name,value) tuples
-            for (name, value) in self.define:
-                self.compiler.define_macro(name, value)
-        if self.undef is not None:
-            for macro in self.undef:
-                self.compiler.undefine_macro(macro)
-        if self.libraries is not None:
-            self.compiler.set_libraries(self.libraries)
-        if self.library_dirs is not None:
-            self.compiler.set_library_dirs(self.library_dirs)
-        if self.rpath is not None:
-            self.compiler.set_runtime_library_dirs(self.rpath)
-        if self.link_objects is not None:
-            self.compiler.set_link_objects(self.link_objects)
-
-        # Now actually compile and link everything.
-        self.build_interpreters()
 
     def build_interpreters(self):
 
@@ -108,10 +79,9 @@ class BuildInterpreters(build_ext):
 
         ext_path = self.get_ext_fullpath(ext.name)
 
-        if ext.target_desc == "executable":
-            ext_path += ".exe"
-        else:
-            ext_path += ".dll"
+        expected_suffix = ".exe" if ext.target_desc == "executable" else ".dll"
+        if not ext_path.endswith(expected_suffix):
+            ext_path += expected_suffix
 
         if 'GCC' in sys.version:
             ext.export_symbols = [s.replace(",", " ") for s in ext.export_symbols]
@@ -198,7 +168,7 @@ class BuildInterpreters(build_ext):
                            debug=self.debug)
 
     def build_extensions(self):
-        """Empty to skip actual extension compilation"""
+        self.build_interpreters()
 
 
     # -- Name generators -----------------------------------------------
@@ -210,9 +180,12 @@ class BuildInterpreters(build_ext):
             fnm = os.path.join(*ext_path) + '_d'
         else:
             fnm = os.path.join(*ext_path)
-        if ext_path[-1] == "resources":
-            return fnm
-        return '%s-py%s%s%s-%s' % (fnm, sys.version_info[0], cpython_version_dot, sys.version_info[1], get_platform())
+        if ext_path[-1] != "resources":
+            fnm = '%s-py%s%s%s-%s' % (fnm, sys.version_info[0], cpython_version_dot, sys.version_info[1], get_platform())
+        ext = self.ext_map.get(inter_name)
+        if ext is not None:
+            fnm += ".exe" if ext.target_desc == "executable" else ".dll"
+        return fnm
 
 
 def InstallSubCommands():
