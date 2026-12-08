@@ -110,6 +110,7 @@ jobs:
     name: Test
     runs-on: ${{ matrix.cfg.runs-on }}
     strategy:
+      fail-fast: false
       matrix:
         cfg: ${{ fromJson(needs.matrix.outputs.matrix) }}
     steps:
