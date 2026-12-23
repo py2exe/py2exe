@@ -24,13 +24,10 @@ try:
 except ValueError:
     pass
 
-# disable scipy tests on x86 (no wheels)
+# disable scipy and louis_tables tests on x86 (no wheels)
 is_64bits = sys.maxsize > 2**32
 if not is_64bits:
-    try:
-        tests.remove('scipy_test')
-    except ValueError:
-        pass
+    tests = [t for t in tests if t not in ('scipy_test', 'louis_tables_test')]
 
 print(f'Enabled tests: {tests}')
 
