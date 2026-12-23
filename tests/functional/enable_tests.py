@@ -13,6 +13,10 @@ if sys.version_info >= (3, 10):
 if sys.version_info >= (3, 12):
     tests = [t for t in tests if 'bundlefiles' not in t]
 
+# louis-py and louis-tables require Python 3.11
+if sys.version_info < (3, 11):
+    tests = [t for t in tests if t != 'louis_tables_test']
+
 # temporarily disable _wxPython test
 # https://github.com/wxWidgets/Phoenix/issues/2246
 try:
@@ -20,13 +24,10 @@ try:
 except ValueError:
     pass
 
-# disable scipy tests on x86 (no wheels)
+# disable scipy and louis_tables tests on x86 (no wheels)
 is_64bits = sys.maxsize > 2**32
 if not is_64bits:
-    try:
-        tests.remove('scipy_test')
-    except ValueError:
-        pass
+    tests = [t for t in tests if t not in ('scipy_test', 'louis_tables_test')]
 
 print(f'Enabled tests: {tests}')
 
