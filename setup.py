@@ -65,6 +65,7 @@ else:
     subsys_console = ["-mconsole"]
     subsys_windows = ["-mwindows"]
     unicode_flags = ["-municode"]
+    extra_link_args.append("-static-libgcc")
     if '64 bit' in sys.version:
         extra_link_args.append("-m64")
     else:
