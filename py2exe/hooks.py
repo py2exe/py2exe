@@ -446,6 +446,16 @@ def hook_infi(finder, module):
     """
     finder.import_hook("pkg_resources")
 
+def hook_louis_tables(finder, module):
+    """louis_tables contains the braille translation tables for louis_py.
+    The tables are data files inside the package.
+    This hook adds them to the zip archive, where louis_tables can read them.
+    """
+    import louis_tables
+
+    for name in louis_tables.names():
+        finder.add_datafile_to_zip(f"louis_tables/{name}", louis_tables.PATH / name)
+
 def hook_matplotlib(finder, module):
     """matplotlib requires data files in a 'mpl-data' subdirectory in
     the same directory as the executable.

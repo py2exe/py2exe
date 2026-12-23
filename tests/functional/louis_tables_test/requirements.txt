@@ -1,0 +1,2 @@
+louis-py[tables]
+louis-tables
