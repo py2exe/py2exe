@@ -55,10 +55,12 @@ int *_Py_VerboseFlag_PTR()
   DATA(int *, Py_VerboseFlag);
 }
 
+#if (PY_VERSION_HEX < 0x030C0000)
 char **__Py_PackageContext_PTR()
 {
   DATA(char **, _Py_PackageContext);
 }
+#endif
 
 PyTypeObject *PyModuleDef_Type_PTR()
 {

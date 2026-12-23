@@ -113,7 +113,7 @@ class BuildInterpreters(build_ext):
         else:
             ext_path += ".dll"
 
-        if 'GCC' in sys.version:
+        if 'MINGW' in sys.version:
             ext.export_symbols = [s.replace(",", " ") for s in ext.export_symbols]
 
         depends = sources + ext.depends

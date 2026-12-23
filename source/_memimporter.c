@@ -55,7 +55,9 @@ int do_import(FARPROC init_func, char *modname, PyObject *spec, PyObject **mod)
 	PyObject* (*p)(void);
 	PyObject *m = NULL;
 	struct PyModuleDef *def;
+#if (PY_VERSION_HEX < 0x030C0000)
 	char *oldcontext;
+#endif
 	PyObject *name = PyUnicode_FromString(modname);
 
 	if (name == NULL)
@@ -79,13 +81,17 @@ int do_import(FARPROC init_func, char *modname, PyObject *spec, PyObject **mod)
 		return -1;
 	}
 
-        oldcontext = _Py_PackageContext;
+#if (PY_VERSION_HEX < 0x030C0000)
+	oldcontext = _Py_PackageContext;
 	_Py_PackageContext = modname;
+#endif
 
 	p = (PyObject*(*)(void))init_func;
 	m = (*p)();
 
+#if (PY_VERSION_HEX < 0x030C0000)
 	_Py_PackageContext = oldcontext;
+#endif
 
 
 	if (PyErr_Occurred()) {
@@ -117,19 +123,45 @@ int do_import(FARPROC init_func, char *modname, PyObject *spec, PyObject **mod)
 	}
 	def->m_base.m_init = p;
 
-    #if (PY_VERSION_HEX >= 0x03070000)
+	#if (PY_VERSION_HEX >= 0x030E0000)
 
-    PyObject *modules = NULL;
-    modules = PyImport_GetModuleDict();
-    res = _PyImport_FixupExtensionObject(m, name, name, modules);
+	PyObject *modules = PyImport_GetModuleDict();
+	if (modules == NULL) {
+		Py_DECREF(name);
+		return -1;
+	}
+	typedef int (*FixupExt_t)(PyObject *, PyObject *, PyObject *, PyObject *);
+	static FixupExt_t pFixupExt = NULL;
+	if (pFixupExt == NULL) {
+		HMODULE hPy = NULL;
+		if (!GetModuleHandleExA(
+				GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				(LPCSTR)PyImport_GetModuleDict,
+				&hPy) || hPy == NULL) {
+			Py_DECREF(name);
+			return -1;
+		}
+		pFixupExt = (FixupExt_t)GetProcAddress(hPy, "_PyImport_FixupExtensionObject");
+		if (pFixupExt == NULL) {
+			Py_DECREF(name);
+			return -1;
+		}
+	}
+	res = pFixupExt(m, name, name, modules);
 
-    #else
+	#elif (PY_VERSION_HEX >= 0x03070000)
 
-    res = _PyImport_FixupExtensionObject(m, name, name);
+	PyObject *modules = NULL;
+	modules = PyImport_GetModuleDict();
+	res = _PyImport_FixupExtensionObject(m, name, name, modules);
 
-    #endif
+	#else
 
-    Py_DECREF(name);
+	res = _PyImport_FixupExtensionObject(m, name, name);
+
+	#endif
+
+	Py_DECREF(name);
 	return res;
 }
 
