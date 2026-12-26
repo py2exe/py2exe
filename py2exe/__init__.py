@@ -11,13 +11,6 @@ See https://github.com/py2exe/py2exe/discussions/157 for further
 information.
 """
 
-DEPRECATION_MESSAGE_BUNDLE_FILES = """
-The `bundle_files` option with a value of 2 or lower is deprecated and will be
-removed in the next major release.
-
-See https://github.com/py2exe/py2exe/discussions/246 for further information.
-"""
-
 import logging
 import sys
 import warnings
@@ -190,9 +183,6 @@ def freeze(console=[], windows=[], service=[], data_files=None, zipfile="library
     # support the old dictionary structure with a global 'py2exe' key
     if 'py2exe' in options:
         options = options['py2exe']
-
-    if options.get("bundle_files", 3) <= 2:
-        warnings.warn(DEPRECATION_MESSAGE_BUNDLE_FILES, DeprecationWarning, stacklevel=2)
 
     runtime_options = Namespace(
                         compress = options.get("compressed", 0),

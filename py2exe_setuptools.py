@@ -113,7 +113,7 @@ class BuildInterpreters(build_ext):
         else:
             ext_path += ".dll"
 
-        if 'GCC' in sys.version:
+        if 'MINGW' in sys.version:
             ext.export_symbols = [s.replace(",", " ") for s in ext.export_symbols]
 
         depends = sources + ext.depends
@@ -143,13 +143,44 @@ class BuildInterpreters(build_ext):
         for undef in ext.undef_macros:
             macros.append((undef,))
 
-        objects = self.compiler.compile(sources,
-                                         output_dir=self.build_temp,
-                                         macros=macros,
-                                         include_dirs=ext.include_dirs,
-                                         debug=self.debug,
-                                         extra_postargs=extra_compile_args,
-                                         depends=ext.depends)
+        orig_compile = self.compiler._compile
+
+        def custom_compile(obj, src, ext_name, cc_args, extra_postargs, pp_opts):
+            postargs = list(extra_postargs) if extra_postargs else []
+            src_lower = src.lower()
+
+            if src_lower.endswith((".cpp", ".cxx", ".cc")):
+                if 'MSC' in sys.version:
+                    postargs.extend(["/std:c++17", "/EHsc"])
+                else:
+                    postargs.extend(["-std=c++17", "-fms-extensions", "-fpermissive", "-fno-exceptions", "-fno-strict-aliasing"])
+                    if 'Clang' in sys.version:
+                        postargs.extend(["-Wno-macro-redefined", "-Wno-pragma-pack", "-Wno-return-type", "-Wno-unused"])
+                    else:
+                        postargs.extend(["-Wno-attributes", "-Wno-unknown-pragmas", "-Wno-return-type", "-Wno-unused"])
+            elif src_lower.endswith(".c"):
+                if 'MINGW' in sys.version:
+                    postargs = [
+                        f for f in postargs
+                        if not f.startswith("-std=c++")
+                        and f not in ("-fpermissive", "-fno-exceptions")
+                    ]
+                    postargs.append("-std=c11")
+                    postargs.append("-Wno-format-security")
+
+            return orig_compile(obj, src, ext_name, cc_args, postargs, pp_opts)
+
+        self.compiler._compile = custom_compile
+        try:
+            objects = self.compiler.compile(sources,
+                                             output_dir=self.build_temp,
+                                             macros=macros,
+                                             include_dirs=ext.include_dirs,
+                                             debug=self.debug,
+                                             extra_postargs=extra_compile_args,
+                                             depends=ext.depends)
+        finally:
+            self.compiler._compile = orig_compile
 
         # XXX -- this is a Vile HACK!
         #
@@ -170,7 +201,7 @@ class BuildInterpreters(build_ext):
         extra_link_args = ext.extra_link_args or []
 
         # Detect target language, if not provided
-##        language = ext.language or self.compiler.detect_language(sources)
+        language = ext.language or self.compiler.detect_language(sources)
 
         ## self.compiler.link_shared_object(
         ##     objects, ext_path,
@@ -188,14 +219,26 @@ class BuildInterpreters(build_ext):
         # Currently this is done in the setup script; should we do it
         # here?
 
-        self.compiler.link(ext.target_desc,
-                           objects, ext_path,
-                           libraries=self.get_libraries(ext),
-                           library_dirs=ext.library_dirs,
-                           runtime_library_dirs=ext.runtime_library_dirs,
-                           export_symbols=ext.export_symbols,
-                           extra_postargs=extra_link_args,
-                           debug=self.debug)
+        if ext.target_desc == "shared_library":
+            self.compiler.link(ext.target_desc,
+                objects, ext_path,
+                libraries=self.get_libraries(ext),
+                library_dirs=ext.library_dirs,
+                runtime_library_dirs=ext.runtime_library_dirs,
+                export_symbols=ext.export_symbols,
+                extra_postargs=extra_link_args,
+                debug=self.debug,
+                target_lang=language)
+        else:
+            self.compiler.link_executable(
+                objects,
+                os.path.splitext(ext_path)[0],
+                libraries=self.get_libraries(ext),
+                library_dirs=ext.library_dirs,
+                runtime_library_dirs=ext.runtime_library_dirs,
+                extra_postargs=extra_link_args,
+                debug=self.debug,
+                target_lang=language)
 
     def build_extensions(self):
         """Empty to skip actual extension compilation"""

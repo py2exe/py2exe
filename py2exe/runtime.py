@@ -6,6 +6,7 @@ import marshal
 import os
 import pkgutil
 import shutil
+import stat
 import struct
 import sys
 import warnings
@@ -160,21 +161,16 @@ class Runtime(object):
 ##                                      arcname)
 ##             self.service_exe_files.append(dst)
 
-        if sys.version_info >= (3,12,0):
-            try:
-                assert self.options.bundle_files == 3
-            except AssertionError:
-                error_msg = 'Values of bundlefiles<3 are incompatible with Python 3.12+!'
-                logger.error(error_msg)
-                logger.error('See https://github.com/py2exe/py2exe/issues/191#issuecomment-1774211437 for further details.')
-                raise RuntimeError(error_msg)
-
         if self.options.bundle_files < 3:
             self.bootstrap_modules.add("zipextimporter")
 
         self.options.excludes = self.options.excludes if self.options.excludes else []
         self.options.optimize = self.options.optimize if self.options.optimize else 0
         self.options.dll_excludes = self.options.dll_excludes if self.options.dll_excludes else []
+
+        if 'MINGW' in sys.version and getattr(self.options, "compress", False):
+            logger.info("Disabling archive compression on MSYS2-MinGW (zlib is not a builtin module)")
+            self.options.compress = False
 
     def analyze(self):
         logger.info("Analyzing the code")
@@ -534,6 +530,16 @@ class Runtime(object):
 
         arc.close()
 
+    def _copy_file(self, src, dst):
+        if 'MINGW' in sys.version and not os.path.exists(src):
+            fallback = os.path.join(sys.prefix, "bin", os.path.basename(src))
+            if os.path.exists(fallback):
+                src = fallback
+        target_file = os.path.join(dst, os.path.basename(src)) if os.path.isdir(dst) else dst
+        if os.path.exists(target_file):
+            os.chmod(target_file, stat.S_IWRITE)
+        shutil.copy2(src, dst)
+
     def copy_files(self, destdir):
         """Copy files (pyds, dlls, depending on the bundle_files value,
         into the dist resp. library directory.
@@ -548,7 +554,7 @@ class Runtime(object):
             dst = os.path.join(destdir, os.path.basename(pydll))
             if self.options.verbose:
                 print("Copy %s to %s" % (pydll, destdir))
-            shutil.copy2(pydll, dst)
+            self._copy_file(pydll, dst)
 #             with UpdateResources(dst, delete_existing=False) as resource:
 #                 resource.add_string(1000, "py2exe")
 
@@ -570,7 +576,7 @@ class Runtime(object):
                     dst = os.path.join(libdir, pydfile)
                     if self.options.verbose:
                         print("Copy %s to %s" % (mod.__file__, dst))
-                    shutil.copy2(mod.__file__, dst)
+                    self._copy_file(mod.__file__, dst)
 
         if self.options.bundle_files < 1:
             return
@@ -584,7 +590,7 @@ class Runtime(object):
                 extdlldir = destdir
             if self.options.verbose:
                 print("Copy DLL %s to %s" % (src, extdlldir))
-            shutil.copy2(src, extdlldir)
+            self._copy_file(src, extdlldir)
 
         # lib files from modulefinder
         for name, src in self.mf._lib_files.items():
@@ -603,14 +609,14 @@ class Runtime(object):
             if os.path.sep in name:
                 # name can contain subfolders, if so we need to create them
                 os.makedirs(os.path.join(extdlldir, os.path.dirname(name)), exist_ok=True)
-            shutil.copy2(src, dst)
+            self._copy_file(src, dst)
 
         if self.options.bundle_files == 3:
             # extension dlls go to libdir
             for src in self.mf.extension_dlls():
                 if self.options.verbose:
                     print("Copy ExtensionDLL %s to %s" % (src, libdir))
-                shutil.copy2(src, libdir)
+                self._copy_file(src, libdir)
 
     def _create_script_data(self, target):
         # We create a list of code objects, and return it as a

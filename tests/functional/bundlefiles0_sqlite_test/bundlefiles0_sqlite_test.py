@@ -1,7 +1,7 @@
 import os
 import sqlite3
 
-print('sqlite3 version: {}'.format(sqlite3.version))
+print(sqlite3.sqlite_version)
 
 conn = sqlite3.connect('test.db')
 c = conn.cursor()

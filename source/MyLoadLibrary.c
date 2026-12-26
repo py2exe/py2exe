@@ -1,7 +1,7 @@
 #include <Python.h>
 #include <windows.h>
 
-#include "MemoryModule.h"
+#include "MemoryModuleWrapper.h"
 #include "MyLoadLibrary.h"
 
 // #define VERBOSE /* enable to print debug output */
@@ -164,7 +164,7 @@ static HCUSTOMMODULE _LoadLibrary(LPCSTR filename, void *userdata)
 //		PyObject *res = PyObject_CallFunction(findproc, "s", filename);
 		PyObject *res = CallFindproc(findproc, filename);
 		if (res && PyBytes_AsString(res)) {
-			result = MemoryLoadLibraryEx(PyBytes_AsString(res), PyBytes_GET_SIZE(res),
+			result = MemoryLoadLibraryExNamed(filename, PyBytes_AsString(res), PyBytes_GET_SIZE(res),
 				MemoryDefaultAlloc, MemoryDefaultFree,
 				_LoadLibrary, _GetProcAddress, _FreeLibrary,
 				userdata);
@@ -204,14 +204,20 @@ HMODULE MyGetModuleHandle(LPCSTR name)
 	//return GetModuleHandle(name);
 }
 
+static int s_mem_module_initialized = 0;
+
 HMODULE MyLoadLibrary(LPCSTR name, void *bytes, size_t size, void *userdata)
 {
+	if (!s_mem_module_initialized) {
+		s_mem_module_initialized = 1;
+		MemModuleInit();
+	}
 	if (userdata) {
 		HCUSTOMMODULE mod = _LoadLibrary(name, userdata);
 		if (mod)
 			return mod;
 	} else if (bytes) {
-		HCUSTOMMODULE mod = MemoryLoadLibraryEx(bytes, size,
+		HCUSTOMMODULE mod = MemoryLoadLibraryExNamed(name, bytes, size,
 							MemoryDefaultAlloc, MemoryDefaultFree,
 							_LoadLibrary,
 							_GetProcAddress,

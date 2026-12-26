@@ -40,6 +40,21 @@ static HMODULE hmod_pydll;
 
 ////////////////////////////////////////////////////////////////
 
+PyObject *_Py_NoneStruct_PTR()
+{
+  DATA(PyObject *, _Py_NoneStruct);
+}
+
+PyTypeObject *PyModule_Type_PTR()
+{
+  DATA(PyTypeObject *, PyModule_Type);
+}
+
+PyObject **PyExc_TypeError_PTR()
+{
+  DATA(PyObject **, PyExc_TypeError);
+}
+
 int *_Py_OptimizeFlag_PTR()
 {
   DATA(int *, Py_OptimizeFlag);
@@ -55,17 +70,83 @@ int *_Py_VerboseFlag_PTR()
   DATA(int *, Py_VerboseFlag);
 }
 
-char **__Py_PackageContext_PTR()
-{
-  DATA(char **, _Py_PackageContext);
-}
-
 PyTypeObject *PyModuleDef_Type_PTR()
 {
   DATA(PyTypeObject *, PyModuleDef_Type);
 }
 
 ////////////////////////////////////////////////////////////////
+
+PyObject *Py_BuildValue(const char *format, ...)
+{
+  PyObject *result;
+  va_list marker;
+  FUNC(PyObject *, Py_VaBuildValue, (const char *, va_list));
+  va_start(marker, format);
+  result = proc(format, marker);
+  va_end(marker);
+  return result;
+}
+
+int PyDict_SetItemString(PyObject *dp, const char *key, PyObject *item)
+{
+  FUNC(int, PyDict_SetItemString, (PyObject *, const char *, PyObject *));
+  return proc(dp, key, item);
+}
+
+PyObject *PyErr_Format(PyObject *exception, const char *format, ...)
+{
+  PyObject *result;
+  va_list marker;
+  FUNC(PyObject *, PyErr_FormatV, (PyObject *, const char *, va_list));
+  va_start(marker, format);
+  result = proc(exception, format, marker);
+  va_end(marker);
+  return result;
+}
+
+PyObject *PyCapsule_New(void *pointer, const char *name, PyCapsule_Destructor destructor)
+{
+  FUNC(PyObject *, PyCapsule_New, (void *, const char *, PyCapsule_Destructor));
+  return proc(pointer, name, destructor);
+}
+
+void *PyCapsule_GetPointer(PyObject *capsule, const char *name)
+{
+  FUNC(void *, PyCapsule_GetPointer, (PyObject *, const char *));
+  return proc(capsule, name);
+}
+
+PyObject *PyObject_GetAttrString(PyObject *o, const char *attr_name)
+{
+  FUNC(PyObject *, PyObject_GetAttrString, (PyObject *, const char *));
+  return proc(o, attr_name);
+}
+
+PyObject *PyDict_GetItemString(PyObject *dp, const char *key)
+{
+  FUNC(PyObject *, PyDict_GetItemString, (PyObject *, const char *));
+  return proc(dp, key);
+}
+
+#undef PyObject_DelAttrString
+int PyObject_DelAttrString(PyObject *o, const char *attr_name)
+{
+  FUNC(int, PyObject_DelAttrString, (PyObject *, const char *));
+  return proc(o, attr_name);
+}
+
+PyObject *PyObject_Call(PyObject *callable, PyObject *args, PyObject *kwargs)
+{
+  FUNC(PyObject *, PyObject_Call, (PyObject *, PyObject *, PyObject *));
+  return proc(callable, args, kwargs);
+}
+
+int Py_AtExit(void (*func)(void))
+{
+  FUNC(int, Py_AtExit, (void (*)(void)));
+  return proc(func);
+}
 
 int Py_IsInitialized(void)
 {
@@ -430,6 +511,7 @@ void Py_ExitStatusException(PyStatus status)
 {
   FUNC(void, Py_ExitStatusException, (PyStatus));
   proc(status);
+  abort();
 }
 
 int PyStatus_Exception(PyStatus status)

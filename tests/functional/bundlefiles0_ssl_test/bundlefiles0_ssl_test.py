@@ -10,7 +10,10 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.settimeout(10)
 
 # WRAP SOCKET
-wrappedSocket = ssl.wrap_socket(sock=sock)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+context.check_hostname = False
+context.verify_mode = ssl.CERT_NONE
+wrappedSocket = context.wrap_socket(sock=sock, server_hostname=HOST)
 
 # CONNECT AND PRINT REPLY
 wrappedSocket.connect((HOST, PORT))
@@ -21,7 +24,6 @@ rec = wrappedSocket.recv(15)
 wrappedSocket.close()
 
 # PRINT OUTPUT
-
 out = rec.decode('utf-8')
 print("SSL test output: {}".format(out))
 assert out == 'HTTP/1.1 200 OK'

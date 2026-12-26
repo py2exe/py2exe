@@ -53,34 +53,31 @@ import _memimporter
 class ZipExtensionImporter(zipimport.zipimporter):
     _suffixes = machinery.EXTENSION_SUFFIXES
 
-    def find_loader(self, fullname, path=None):
-        """We need to override this method for Python 3.x.
-        """
-        loader, portions = super().find_loader(fullname, path)
-        if loader is None:
-            pathname = fullname.replace(".", "\\")
-            for s in self._suffixes:
-                if (pathname + s) in self._files:
-                    return self, []
-            return None, []
-        return loader, portions
-
-    def find_module(self, fullname, path=None):
-        result = zipimport.zipimporter.find_module(self, fullname, path)
-        if result:
-            return result
-        fullname = fullname.replace(".", "\\")
+    def find_spec(self, name, path=None):
+        if hasattr(zipimport.zipimporter, "find_spec"):
+            spec = super().find_spec(name, path)
+            if spec is not None:
+                return spec
+        fullname = name.replace(".", "\\")
         for s in self._suffixes:
-            if (fullname + s) in self._files:
-                return self
+            candidate = fullname + s
+            if candidate in self._files:
+                origin = "%s\\%s" % (self.archive, candidate)
+                return util.spec_from_loader(name, self, origin=origin)
         return None
 
-    def find_spec(self, name, path=None):
-        module = self.find_module(name, path)
-        if module is not None:
-            return util.spec_from_loader(name, module)
-        else:
-            return None
+    def find_data(self, filename):
+        # Try direct lookup first (e.g., "_ctypes.cp314-mingw_x86_64_ucrt.pyd")
+        try:
+            return zipimport.zipimporter.get_data(self, filename)
+        except OSError:
+            pass
+        # Case-insensitive search across all files in the archive (for dependent DLLs like libffi-8.dll)
+        target = filename.replace("/", "\\").lower()
+        for entry in self._files:
+            if entry.lower() == target or entry.lower().endswith("\\" + target):
+                return zipimport.zipimporter.get_data(self, entry)
+        raise FileNotFoundError(filename)
 
     def load_module(self, fullname):
         verbose = _memimporter.get_verbose_flag()
@@ -116,13 +113,15 @@ class ZipExtensionImporter(zipimport.zipimporter):
                     if verbose > 1:
                         sys.stderr.write("# found %s in zipfile %s\n"
                                          % (path, self.archive))
-                    spec = util.find_spec(fullname, path)
+                    full_origin = "%s\\%s" % (self.archive, path)
+                    spec = util.spec_from_loader(fullname, self, origin=full_origin)
                     mod = _memimporter.import_module(fullname, path,
                                                      initname,
-                                                     self.get_data, spec)
-                    mod.__file__ = "%s\\%s" % (self.archive, path)
+                                                     self.find_data, spec)
+                    mod.__file__ = full_origin
                     mod.__loader__ = self
                     mod.__memimported__ = True
+                    _memimporter.exec_module(mod)
                     sys.modules[fullname] = mod
                     if verbose:
                         sys.stderr.write("import %s # loaded from zipfile %s\n"
@@ -130,9 +129,49 @@ class ZipExtensionImporter(zipimport.zipimporter):
                     return mod
             raise zipimport.ZipImportError("can't find module %s" % fullname) from err
 
+    @property
+    def _files(self):
+        if "_files" in self.__dict__:
+            return self.__dict__["_files"]
+        cache = self.__dict__.get("_cached_files")
+        if cache is None:
+            cache = {}
+            with open(self.archive, "rb") as f:
+                f.seek(0, 2)
+                file_size = f.tell()
+                # Search backwards up to 65KB + 22 bytes for End-of-Central-Directory signature (0x06054b50)
+                read_len = min(file_size, 65557)
+                f.seek(file_size - read_len)
+                tail = f.read(read_len)
+                eocd_pos = tail.rfind(b"PK\x05\x06")
+                if eocd_pos != -1:
+                    cd_size = int.from_bytes(tail[eocd_pos + 12 : eocd_pos + 16], "little")
+                    cd_offset = int.from_bytes(tail[eocd_pos + 16 : eocd_pos + 20], "little")
+                    # Handle executable overlays where archive starts after PE stub
+                    archive_base = (file_size - read_len + eocd_pos) - (cd_offset + cd_size)
+                    f.seek(archive_base + cd_offset)
+                    cd_data = f.read(cd_size)
+
+                    pos = 0
+                    while pos + 46 <= len(cd_data):
+                        if cd_data[pos : pos + 4] != b"PK\x01\x02":
+                            break
+                        name_len = int.from_bytes(cd_data[pos + 28 : pos + 30], "little")
+                        extra_len = int.from_bytes(cd_data[pos + 30 : pos + 32], "little")
+                        comment_len = int.from_bytes(cd_data[pos + 32 : pos + 34], "little")
+                        raw_name = cd_data[pos + 46 : pos + 46 + name_len].decode("utf-8", "replace")
+                        cache[raw_name.replace("/", "\\")] = None
+                        pos += 46 + name_len + extra_len + comment_len
+            self.__dict__["_cached_files"] = cache
+        return cache
+
+    @_files.setter
+    def _files(self, value):
+        self.__dict__["_files"] = value
+
     if sys.version_info >= (3, 10):
         def create_module(self, spec):
-            mod =  super().create_module(spec)
+            mod = super().create_module(spec)
             if mod is None:
                 verbose = _memimporter.get_verbose_flag()
                 fullname = spec.name
@@ -149,7 +188,7 @@ class ZipExtensionImporter(zipimport.zipimporter):
                                             % (path, self.archive))
                         mod = _memimporter.import_module(fullname, path,
                                                         initname,
-                                                        self.get_data, spec)
+                                                        self.find_data, spec)
                         mod.__file__ = "%s\\%s" % (self.archive, path)
                         mod.__loader__ = self
                         mod.__memimported__ = True
@@ -162,7 +201,7 @@ class ZipExtensionImporter(zipimport.zipimporter):
     if sys.version_info >= (3, 10):
         def exec_module(self, module):
             if hasattr(module, '__memimported__'):
-                pass
+                _memimporter.exec_module(module)
             else:
                 super().exec_module(module)
 

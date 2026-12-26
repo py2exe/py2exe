@@ -3,6 +3,7 @@
 """setup script for py2exe.
 """
 
+import glob
 import os
 import platform
 import sys
@@ -48,6 +49,8 @@ else:
 macros.append(("Py_BUILD_CORE", '1'))
 macros.append(("PYTHONHOME", ''))
 macros.append(("PYTHONPATH", ''))
+macros.append(("_UNICODE", '1'))
+macros.append(("UNICODE", '1'))
 
 extra_compile_args = []
 extra_link_args = []
@@ -56,15 +59,21 @@ subsys_windows = []
 unicode_flags = []
 dll_flags = []
 
+include_dirs=["source", "source/MemoryModule"]
+
 if 'MSC' in sys.version:
     dll_flags = ["/DLL"]
     extra_compile_args.append("-IC:\\Program Files\\Microsoft SDKs\\Windows\\v7.0\\Include")
     extra_compile_args.append("-IC:\\Program Files (x86)\\Microsoft Visual Studio 14.0\\VC\\include")
     extra_compile_args.append("-IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.10586.0\\ucrt")
+    extra_compile_args.append("-Isource/phnt/include")
 else:
     subsys_console = ["-mconsole"]
     subsys_windows = ["-mwindows"]
     unicode_flags = ["-municode"]
+    extra_compile_args.extend(["-isystem", "source/phnt/include"])
+    extra_link_args.append("-static-libgcc")
+    extra_link_args.append("-static-libstdc++")
     if '64 bit' in sys.version:
         extra_link_args.append("-m64")
     else:
@@ -82,14 +91,15 @@ run_ctypes_dll = Interpreter("py2exe.run_ctypes_dll",
                               "source/start.c",
                               "source/icon.rc",
 
-                              "source/MemoryModule.c",
+                              *glob.glob("source/MemoryModule/*.cpp"),
                               "source/MyLoadLibrary.c",
                               "source/_memimporter.c",
                               "source/actctx.c",
 
                               "source/python-dynload.c",
                               ],
-                             libraries=["user32", "shell32"],
+                             include_dirs=include_dirs,
+                             libraries=["user32", "shell32", "advapi32", "ntdll"],
                              export_symbols=["DllCanUnloadNow,PRIVATE",
                                              "DllGetClassObject,PRIVATE",
                                              "DllRegisterServer,PRIVATE",
@@ -106,14 +116,15 @@ run = Interpreter("py2exe.run",
                    "source/start.c",
                    "source/icon.rc",
 
-                   "source/MemoryModule.c",
+                   *glob.glob("source/MemoryModule/*.cpp"),
                    "source/MyLoadLibrary.c",
                    "source/_memimporter.c",
                    "source/actctx.c",
 
                    "source/python-dynload.c",
                    ],
-                  libraries=["user32", "shell32"],
+                  include_dirs=include_dirs,
+                  libraries=["user32", "shell32", "advapi32", "ntdll"],
                   define_macros=macros,
                   extra_compile_args=extra_compile_args,
                   extra_link_args=extra_link_args + subsys_console + unicode_flags,
@@ -124,14 +135,15 @@ run_w = Interpreter("py2exe.run_w",
                      "source/start.c",
                      "source/icon.rc",
 
-                     "source/MemoryModule.c",
+                     *glob.glob("source/MemoryModule/*.cpp"),
                      "source/MyLoadLibrary.c",
                      "source/_memimporter.c",
                      "source/actctx.c",
 
                      "source/python-dynload.c",
                      ],
-                    libraries=["user32", "shell32"],
+                    include_dirs=include_dirs,
+                    libraries=["user32", "shell32", "advapi32", "ntdll"],
                     define_macros=macros,
                     extra_compile_args=extra_compile_args,
                     extra_link_args=extra_link_args + subsys_windows,
